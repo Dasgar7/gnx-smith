@@ -1,7 +1,7 @@
 import os, json, time, urllib.request
 import torch
 from datasets import load_dataset
-from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
+from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments, TrainerCallback
 from peft import LoraConfig, get_peft_model
 
 TOPIC = "gnxsmith-7f3c9a"
@@ -42,7 +42,6 @@ note("tokenized")
 model = AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=torch.bfloat16)
 model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, bias="none",
     task_type="CAUSAL_LM", target_modules=["q_proj","k_proj","v_proj","o_proj","gate_proj","up_proj","down_proj"]))
-model.print_trainable_parameters()
 
 def collate(batch):
     n = max(len(b["input_ids"]) for b in batch)
@@ -55,7 +54,7 @@ def collate(batch):
     return {"input_ids": torch.tensor(ids), "labels": torch.tensor(lab), "attention_mask": torch.tensor(att)}
 
 steps = 0
-class Log(torch.utils.trainer_callback.TrainerCallback):
+class Log(TrainerCallback):
     def on_log(self, args, state, control, logs=None, **kw):
         global steps
         if logs and state.global_step != steps:

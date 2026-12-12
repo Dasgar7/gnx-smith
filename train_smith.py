@@ -36,12 +36,14 @@ def fmt(r):
     enc["labels"] = list(enc["input_ids"])
     return enc
 
-ds = raw.map(fmt, remove_columns=raw.column_names)
-note("tokenized")
+ds = raw.map(fmt, remove_columns=raw.column_names, load_from_cache_file=False)
+note("tokenized " + str(len(ds)))
 
-model = AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=torch.bfloat16)
+note("loading model")
+model = AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=torch.float16)
 model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, bias="none",
     task_type="CAUSAL_LM", target_modules=["q_proj","k_proj","v_proj","o_proj","gate_proj","up_proj","down_proj"]))
+note("model ready")
 
 def collate(batch):
     n = max(len(b["input_ids"]) for b in batch)
@@ -64,8 +66,9 @@ class Log(TrainerCallback):
 tr = Trainer(model=model, args=TrainingArguments(
     output_dir="/content/ckpt", per_device_train_batch_size=4, gradient_accumulation_steps=4,
     num_train_epochs=1, learning_rate=2e-4, logging_steps=25, save_strategy="no",
-    bf16=True, report_to=[], disable_tqdm=True), train_dataset=ds, data_collator=collate,
+    fp16=True, report_to=[], disable_tqdm=True), train_dataset=ds, data_collator=collate,
     callbacks=[Log()])
+note("training start")
 tr.train()
 note("training done")
 
